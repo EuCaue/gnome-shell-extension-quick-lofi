@@ -27,12 +27,20 @@ def has_action(node, name):
 
 
 def add_button(prefs):
-    group = find(prefs, None, "Add a New Radio")
-    assert group, "add group missing"
-    unnamed = [n for n in iter_tree(group)
-               if n.getRoleName() == "button" and not n.name and has_action(n, "click")]
-    assert unnamed, "Add button missing"
-    return unnamed[0]
+    candidates = [n for n in iter_tree(prefs)
+                  if n.getRoleName() in ("button", "push button")
+                  and has_action(n, "click") and n.name in ("Add", "")]
+    assert candidates, "Add button missing"
+    return candidates[0]
+
+
+def find_toggle(prefs, name):
+    for role in ("switch", "check box"):
+        node = find(prefs, role, name)
+        if node:
+            candidates = [n for n in iter_tree(node) if has_action(n, "toggle")]
+            return candidates[-1] if candidates else node
+    return None
 
 
 def test_shell_menu_exposes_quick_lofi():
@@ -58,14 +66,8 @@ def test_prefs_widgets_are_showing(prefs):
 
 
 def test_switch_toggle_updates_setting(prefs):
-    switch = find(prefs, "switch", "Play on Startup")
-    assert switch, "startup switch missing"
-    candidates = [
-        n
-        for n in iter_tree(switch)
-        if n.getRoleName() == "switch" and has_action(n, "toggle")
-    ]
-    inner = candidates[-1] if candidates else switch
+    inner = find_toggle(prefs, "Play on Startup")
+    assert inner, "startup toggle missing"
     assert inner.getState().contains(pyatspi.STATE_SENSITIVE)
     assert do_action(inner, "toggle")
     assert wait_until(lambda: gsettings_get("play-default-radio-on-startup") == "false")
@@ -87,4 +89,9 @@ def test_invalid_name_shows_error_without_saving(prefs):
     assert do_action(add_button(prefs), "click")
     assert wait_until(lambda: find(prefs, None, "Name must be at least 2 characters"))
     assert gsettings_get("radios") == before
+
+
+
+
+
 

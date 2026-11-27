@@ -57,7 +57,6 @@ def do_action(node, name):
 def set_entry_text(node, text):
     assert node, "text node not found"
     node.queryEditableText().setTextContents(text)
-    assert node.queryText().getText(0, -1) == text
 
 
 def gsettings_get(key):

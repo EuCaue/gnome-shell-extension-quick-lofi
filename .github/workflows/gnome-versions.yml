@@ -25,6 +25,8 @@ jobs:
       # GNOME 49+ saves screenshots through a sandboxed helper; Ubuntu's AppArmor blocks the user namespace it needs
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run gnome:test -- ${{ matrix.gnome }}
+      # AT-SPI exposes the prefs widgets and the Shell popup on the a11y bus.
+      - run: npm run test:a11y -- ${{ matrix.gnome }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
