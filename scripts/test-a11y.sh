@@ -9,6 +9,16 @@ source "$dir/shell-session.sh"
 trap session_stop EXIT
 (cd "$QL_ROOT" && npm run --silent build:dev >/dev/null) || { echo "build failed" >&2; exit 1; }
 
+# Screenshots are written by the Shell, not by this script; a missing one only warns.
+a11y_screenshot() {
+  local name="$1"
+  session_exec gdbus call --session --timeout 20 \
+    --dest org.gnome.Shell.Screenshot --object-path /org/gnome/Shell/Screenshot \
+    --method org.gnome.Shell.Screenshot.Screenshot false false "$WORK/$name" \
+    >>"$WORK/screenshot.log" 2>&1
+  [[ -s "$WORK/$name" ]] || echo "  ! $name is empty, see screenshot.log"
+}
+
 declare -A summary
 for v in $(versions_from_args "$@"); do
   echo "GNOME $v (AT-SPI)"
@@ -29,6 +39,7 @@ for v in $(versions_from_args "$@"); do
     continue
   fi
   session_exec gnome-extensions prefs "$QL_UUID" >/dev/null 2>&1 || true
+  a11y_screenshot a11y-prefs.png
   if session_exec --env=QL_UUID="$QL_UUID" \
       --env=QL_SCHEMA_DIR="$WORK/data/gnome-shell/extensions/$QL_UUID/schemas" \
       --env=AT_SPI_BUS_ADDRESS="$A11Y" \
@@ -37,6 +48,7 @@ for v in $(versions_from_args "$@"); do
   else
     summary[$v]='FAIL'
   fi
+  a11y_screenshot a11y-after.png
   session_stop
   [[ -z "$("$QL_ENGINE" ps -q --filter ancestor="$(image_for "$v")")" ]] || { echo "container leaked" >&2; exit 2; }
 done

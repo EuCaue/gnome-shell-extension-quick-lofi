@@ -37,3 +37,81 @@ jobs:
       # act --bind runs this job as root inside your checkout; give the files back to the checkout's owner
       - if: always()
         run: sudo chown -R "$(stat -c %u:%g .)" .
+
+  # PR-only: publish the PNGs to a raw URL and embed them in one PR comment.
+  # Same-repo PRs get a writable token; forks are skipped instead of failing.
+  screenshots:
+    needs: shell
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gnome-*
+          path: screenshots
+          if-no-files-found: warn
+      - name: Publish prints to ci-screenshots
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/ql-screenshots
+          mkdir -p /tmp/ql-screenshots
+          while IFS= read -r png; do
+            version="${png#screenshots/}"
+            version="${version%%/*}"
+            mkdir -p "/tmp/ql-screenshots/$version"
+            cp "$png" "/tmp/ql-screenshots/$version/"
+          done < <(find screenshots -name '*.png' -type f)
+
+          git init -q /tmp/ql-pages
+          cd /tmp/ql-pages
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q origin ci-screenshots 2>/dev/null; then
+            git checkout -q -B ci-screenshots FETCH_HEAD
+          else
+            git checkout -q --orphan ci-screenshots
+            git rm -rqf . || true
+          fi
+          cp -r /tmp/ql-screenshots/. .
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -qm 'ci: update UI screenshots'
+            git push -q origin ci-screenshots
+          fi
+      - name: Comment prints on the PR
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const marker = '<!-- quick-lofi-screenshots -->';
+            const root = '/tmp/ql-pages';
+            const versions = fs.readdirSync(root).filter(d => /^gnome-\d+$/.test(d)).sort();
+            let body = `${marker}\n## Prints dos testes de UI\n\n`;
+            for (const version of versions) {
+              const files = fs.readdirSync(path.join(root, version)).filter(f => f.endsWith('.png')).sort();
+              if (!files.length) continue;
+              body += `### ${version}\n\n`;
+              for (const file of files) {
+                const url = `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}/ci-screenshots/${version}/${file}`;
+                body += `![${file}](${url})\n\n`;
+              }
+            }
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo, issue_number: context.issue.number, per_page: 100,
+            });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+            }
