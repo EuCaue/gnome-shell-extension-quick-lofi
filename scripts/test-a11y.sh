@@ -16,11 +16,16 @@ for v in $(versions_from_args "$@"); do
   rm -rf "${QL_OUT:?}/a11y-$v"
   if ! session_prepare "$v" "$QL_OUT/a11y-$v" -v "$QL_ROOT/tests-a11y:/srv/tests-a11y:ro"; then
     summary[$v]='session did not start'
+    session_stop
     continue
   fi
+  # Only the a11y suite seeds a default radio; shell-test.sh must still prove the click.
+  session_exec gsettings --schemadir "$WORK/data/gnome-shell/extensions/$QL_UUID/schemas" \
+    set org.gnome.shell.extensions.quick-lofi default-radio "'ta'" || { summary[$v]='seed failed'; session_stop; continue; }
   A11Y=$(session_a11y_address) || { summary[$v]='a11y bus failed'; session_stop; continue; }
   if ! session_launch --wayland --headless --unsafe-mode --virtual-monitor 1280x800; then
     summary[$v]="shell did not start (see $QL_OUT/a11y-$v/shell.log)"
+    session_stop
     continue
   fi
   session_exec gnome-extensions prefs "$QL_UUID" >/dev/null 2>&1 || true

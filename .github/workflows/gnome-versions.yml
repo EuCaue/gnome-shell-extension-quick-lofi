@@ -31,7 +31,9 @@ jobs:
         if: always()
         with:
           name: gnome-${{ matrix.gnome }}
-          path: .shell-test/${{ matrix.gnome }}/
+          path: |
+            .shell-test/${{ matrix.gnome }}/
+            .shell-test/a11y-${{ matrix.gnome }}/
       # act --bind runs this job as root inside your checkout; give the files back to the checkout's owner
       - if: always()
         run: sudo chown -R "$(stat -c %u:%g .)" .

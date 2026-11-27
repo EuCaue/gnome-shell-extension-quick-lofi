@@ -100,7 +100,6 @@ session_prepare() {
   ext_gsettings set radios \
     "['Tone A - av://lavfi:sine=frequency=440 - ta', 'Tone B - av://lavfi:sine=frequency=660 - tb']"
   ext_gsettings set mpv-arguments "['--ao=null']"
-  ext_gsettings set default-radio "'ta'"
   ext_gsettings set enable-debug true
 }
 

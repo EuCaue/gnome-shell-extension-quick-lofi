@@ -27,10 +27,16 @@ def has_action(node, name):
 
 
 def add_button(prefs):
-    candidates = [n for n in iter_tree(prefs)
-                  if n.getRoleName() in ("button", "push button")
-                  and has_action(n, "click") and n.name in ("Add", "")]
-    assert candidates, "Add button missing"
+    candidates = [
+        n
+        for n in iter_tree(prefs)
+        if n.getRoleName() in ("button", "push button")
+        and has_action(n, "click")
+        and n.name in ("Add", "")
+    ]
+    assert len(candidates) == 1, (
+        f"expected one Add button, got {[(n.getRoleName(), n.name) for n in candidates]}"
+    )
     return candidates[0]
 
 
@@ -45,7 +51,8 @@ def find_toggle(prefs, name):
 
 def test_shell_menu_exposes_quick_lofi():
     shell = app_named("gnome-shell")
-    assert find(shell, "menu", "Quick Lofi"), [a.name for a in shell]
+    assert shell, "gnome-shell missing from AT-SPI tree"
+    assert find(shell, "menu", "Quick Lofi"), "Quick Lofi menu missing from Shell tree"
 
 
 def test_prefs_exposes_combo_and_tabs(prefs):
@@ -89,9 +96,3 @@ def test_invalid_name_shows_error_without_saving(prefs):
     assert do_action(add_button(prefs), "click")
     assert wait_until(lambda: find(prefs, None, "Name must be at least 2 characters"))
     assert gsettings_get("radios") == before
-
-
-
-
-
-
