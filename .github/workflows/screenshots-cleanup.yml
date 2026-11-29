@@ -1,0 +1,40 @@
+name: Screenshots cleanup
+
+# Rewrites ci-screenshots as one commit holding only open PRs, so prints from
+# closed PRs (and anything a fork stored) leave the history too.
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  prune:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          git init -q "$RUNNER_TEMP/branch"
+          cd "$RUNNER_TEMP/branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin ci-screenshots || { echo "no ci-screenshots branch"; exit 0; }
+          old=$(git rev-parse FETCH_HEAD)
+          git checkout -q --orphan pruned FETCH_HEAD
+          open=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --limit 1000 --json number -q '.[].number')
+          for d in pr-*/; do
+            n=${d%/}; n=${n#pr-}
+            grep -qx "$n" <<<"$open" || git rm -rq --cached "pr-$n"
+          done
+          git commit -qm "ci: keep screenshots of open PRs" --allow-empty
+          # The lease fails if a PR published meanwhile; the next run prunes instead.
+          git push -q --force-with-lease="ci-screenshots:$old" origin HEAD:ci-screenshots

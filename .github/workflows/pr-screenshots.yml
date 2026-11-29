@@ -64,7 +64,7 @@ jobs:
               [[ "$name" =~ ^[A-Za-z0-9_-]{1,80}\.png$ ]] || continue
               (( $(stat -c %s "$f") <= 2097152 )) || continue
               [[ $(head -c 8 "$f" | od -An -tx1 | tr -d ' \n') == 89504e470d0a1a0a ]] || continue
-              (( ++count <= 100 )) || { echo "too many PNGs" >&2; exit 1; }
+              (( ++count <= 40 )) || { echo "too many PNGs" >&2; exit 1; }
               mkdir -p "$out/$ver"
               cp "$f" "$out/$ver/$name"
             done < <(find "$dir" -type f -name '*.png' -print0)
@@ -75,6 +75,7 @@ jobs:
       - name: Push to ci-screenshots
         env:
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
           [[ -d "$RUNNER_TEMP/site" ]] || exit 0
@@ -90,6 +91,8 @@ jobs:
             else
               git checkout -q --orphan ci-screenshots
             fi
+            # Only the latest commit's prints are linked from the comment.
+            rm -rf "pr-$PR"
             cp -r "$RUNNER_TEMP/site/." .
             git add -A
             git diff --cached --quiet && exit 0
@@ -104,15 +107,16 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR: ${{ steps.pr.outputs.number }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         with:
           script: |
             const fs = require('fs');
             const path = require('path');
-            const { PR, HEAD_SHA, RUNNER_TEMP } = process.env;
+            const { PR, HEAD_SHA, RUNNER_TEMP, RUN_ID } = process.env;
             const marker = '<!-- quick-lofi-screenshots -->';
             const root = path.join(RUNNER_TEMP, 'site', `pr-${PR}`, HEAD_SHA);
             const base = `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}/ci-screenshots/pr-${PR}/${HEAD_SHA}`;
-            let body = `${marker}\n## UI test screenshots\n\nCommit \`${HEAD_SHA.slice(0, 7)}\`\n\n`;
+            let body = `${marker}\n## UI test screenshots\n\nCommit \`${HEAD_SHA.slice(0, 7)}\` · [run, logs and full artifacts](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${RUN_ID})\n\n`;
             const versions = fs.existsSync(root) ? fs.readdirSync(root).sort() : [];
             for (const v of versions) {
               const files = fs.readdirSync(path.join(root, v)).sort();
