@@ -32,6 +32,7 @@
     "gnome:image": "bash ./scripts/shell-image.sh",
     "gnome:clean": "bash ./scripts/shell-image.sh --clean",
     "gnome:test": "bash ./scripts/shell-test.sh",
+    "test:a11y": "bash ./scripts/test-a11y.sh",
     "gnome:open": "bash ./scripts/shell-open.sh",
     "shexli": "bash ./scripts/shexli.sh",
     "gnome:act": "act workflow_dispatch -W .github/workflows/gnome-versions.yml"
