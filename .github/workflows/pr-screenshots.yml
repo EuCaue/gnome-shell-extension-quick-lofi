@@ -115,8 +115,11 @@ jobs:
             let body = `${marker}\n## Prints dos testes de UI\n\nCommit \`${HEAD_SHA.slice(0, 7)}\`\n\n`;
             const versions = fs.existsSync(root) ? fs.readdirSync(root).sort() : [];
             for (const v of versions) {
-              body += `### ${v}\n\n`;
-              for (const f of fs.readdirSync(path.join(root, v)).sort()) body += `![${f}](${base}/${v}/${f})\n\n`;
+              const files = fs.readdirSync(path.join(root, v)).sort();
+              // Folded so the prints don't take over the PR; the blank line lets Markdown render inside <details>.
+              body += `<details>\n<summary>${v} (${files.length})</summary>\n\n`;
+              for (const f of files) body += `![${f}](${base}/${v}/${f})\n\n`;
+              body += '</details>\n\n';
             }
             if (!versions.length) body += '_Nenhum PNG válido no artifact._\n';
             const issue_number = Number(PR);
