@@ -4,13 +4,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 import { handleErrorRow, setEntryRowText } from '@/preferences/EntryRow';
-import {
-  CLICK_ACTIONS_NAMES,
-  type ClickActionKey,
-  MENU_HIDDEN_CLICK_ACTIONS,
-  SCROLL_ACTIONS,
-  SETTINGS_KEYS,
-} from '@/shared/constants';
+import { CLICK_ACTIONS_NAMES, type ClickActionKey, MENU_HIDDEN_CLICK_ACTIONS, SETTINGS_KEYS } from '@/shared/constants';
 import { writeLog } from '@/shared/log';
 import { clickAction } from '@/shared/settings';
 
@@ -34,6 +28,8 @@ export class InterfacePage extends Adw.PreferencesPage {
           'rightClickRow',
           'scrollUpActionRow',
           'scrollDownActionRow',
+          'scrollLeftActionRow',
+          'scrollRightActionRow',
           'radioLeftClickRow',
           'radioMiddleClickRow',
           'radioRightClickRow',
@@ -66,6 +62,8 @@ export class InterfacePage extends Adw.PreferencesPage {
   private declare _rightClickRow: Adw.ComboRow;
   private declare _scrollUpActionRow: Adw.ComboRow;
   private declare _scrollDownActionRow: Adw.ComboRow;
+  private declare _scrollLeftActionRow: Adw.ComboRow;
+  private declare _scrollRightActionRow: Adw.ComboRow;
   private declare _radioLeftClickRow: Adw.ComboRow;
   private declare _radioMiddleClickRow: Adw.ComboRow;
   private declare _radioRightClickRow: Adw.ComboRow;
@@ -106,7 +104,7 @@ export class InterfacePage extends Adw.PreferencesPage {
     this._settings.set_string(key, w.text);
   }
 
-  // Each row picks the action for one mouse button (left, middle, right) of an `as` click actions key.
+  // Each row picks the action for one slot (a mouse button or a scroll direction) of an `as` actions key.
   private _bindClickActions(key: string, rows: Adw.ComboRow[], hidden: readonly string[] = []): void {
     const actions: string[] = Array.from(CLICK_ACTIONS_NAMES.keys()).filter((action) => !hidden.includes(action));
     const labels = actions.map((action) => CLICK_ACTIONS_NAMES.get(action as ClickActionKey));
@@ -123,26 +121,6 @@ export class InterfacePage extends Adw.PreferencesPage {
         const current = this._settings.get_strv(key);
         const updated = defaults.map((action, i) => current[i] ?? action);
         updated[button] = actions[row.get_selected()];
-        writeLog({ message: `[InterfacePage] Setting ${key} to: ${updated.join(', ')}`, type: 'INFO' });
-        this._settings.set_strv(key, updated);
-      });
-    });
-  }
-
-  private _bindScrollActions(key: string, rows: Adw.ComboRow[]): void {
-    const actions = SCROLL_ACTIONS;
-    const labels = actions.map((action) => CLICK_ACTIONS_NAMES.get(action as ClickActionKey));
-    const defaults = this._settings.get_default_value(key).deepUnpack() as string[];
-
-    rows.forEach((row, index) => {
-      row.set_model(Gtk.StringList.new(labels));
-      const position = actions.indexOf(clickAction(this._settings, key, index + 1));
-      if (position >= 0) row.set_selected(position);
-
-      row.connect('notify::selected', () => {
-        const current = this._settings.get_strv(key);
-        const updated = defaults.map((action, i) => current[i] ?? action);
-        updated[index] = actions[row.get_selected()];
         writeLog({ message: `[InterfacePage] Setting ${key} to: ${updated.join(', ')}`, type: 'INFO' });
         this._settings.set_strv(key, updated);
       });
@@ -203,9 +181,13 @@ export class InterfacePage extends Adw.PreferencesPage {
       this._middleClickRow,
       this._rightClickRow,
     ]);
-    this._bindScrollActions(SETTINGS_KEYS.INDICATOR_SCROLL_ACTIONS, [
+    this._bindClickActions(SETTINGS_KEYS.INDICATOR_SCROLL_ACTIONS, [
       this._scrollUpActionRow,
       this._scrollDownActionRow,
+    ]);
+    this._bindClickActions(SETTINGS_KEYS.INDICATOR_HORIZONTAL_SCROLL_ACTIONS, [
+      this._scrollLeftActionRow,
+      this._scrollRightActionRow,
     ]);
     this._bindClickActions(
       SETTINGS_KEYS.RADIO_ITEM_ACTIONS,

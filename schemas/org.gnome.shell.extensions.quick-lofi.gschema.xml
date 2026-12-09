@@ -160,6 +160,11 @@
       <summary>Indicator scroll actions</summary>
       <description>Actions for scrolling up and down over the indicator.</description>
     </key>
+    <key name="indicator-horizontal-scroll-actions" type="as">
+      <default>['prevRadio', 'nextRadio']</default>
+      <summary>Indicator horizontal scroll actions</summary>
+      <description>Actions for scrolling left and right over the indicator, with a horizontal wheel or Shift + scroll.</description>
+    </key>
     <key name="radio-item-actions" type="as">
       <default>['playPause', 'restart', 'stopPlayer']</default>
       <summary>Radio click actions</summary>

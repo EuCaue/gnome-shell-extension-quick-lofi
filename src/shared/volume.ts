@@ -7,11 +7,12 @@ export function shouldHandleScroll(nowMs: number, lastMs: number, throttleMs: nu
   return nowMs - lastMs >= throttleMs;
 }
 
-export function shouldConsumeScroll(
-  action: string | undefined,
-  allowed: readonly string[],
-  throttleOk: boolean,
-  ran: boolean,
-): boolean {
-  return Boolean(action && allowed.includes(action) && throttleOk && ran);
+export type ScrollSlot = 'up' | 'down' | 'left' | 'right';
+
+// Unlike GTK, Clutter does not turn Shift + wheel into a horizontal scroll, so swap the axes here.
+export function scrollSlot(dx: number, dy: number, shift: boolean): ScrollSlot | null {
+  if (shift && dx === 0) [dx, dy] = [dy, 0];
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+  if (dy !== 0) return dy < 0 ? 'up' : 'down';
+  return null;
 }
