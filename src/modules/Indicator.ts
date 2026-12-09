@@ -11,8 +11,8 @@ import * as Slider from '@girs/gnome-shell/ui/slider';
 import { ICONS, SCROLL_THROTTLE_MS, SETTINGS_KEYS } from '@/shared/constants';
 import { debug, writeLog } from '@/shared/log';
 import { findRadioById, parseRadios, radioItemStep } from '@/shared/radios';
+import { accumulateScroll, type ScrollDelta, scrollSlot, shouldHandleScroll } from '@/shared/scroll';
 import { clickAction } from '@/shared/settings';
-import { scrollSlot, shouldHandleScroll } from '@/shared/volume';
 import type { QuickLofiExtension, Radio } from '@/types';
 import { boxOrientation } from './BoxOrientation';
 import { ClickActions } from './ClickActions';
@@ -50,6 +50,7 @@ export default class Indicator extends PanelMenu.Button {
   private _statusLabel: St.Label;
   private _playback = { paused: false, position: 0, duration: 0 };
   private _lastScrollMs = 0;
+  private _scrollAcc: ScrollDelta = [0, 0];
 
   constructor(ext: QuickLofiExtension) {
     super(0.0, 'Quick Lofi');
@@ -330,10 +331,16 @@ export default class Indicator extends PanelMenu.Button {
       emitter: this,
       signalID: this.connect('scroll-event', (_actor, event: Clutter.Event) => {
         const direction = event.get_scroll_direction();
-        const [dx, dy] =
-          direction === Clutter.ScrollDirection.SMOOTH
-            ? event.get_scroll_delta()
-            : (DISCRETE_SCROLL_DELTAS.get(direction) ?? [0, 0]);
+        let delta = DISCRETE_SCROLL_DELTAS.get(direction);
+        if (direction === Clutter.ScrollDirection.SMOOTH) {
+          const [dx, dy] = event.get_scroll_delta();
+          const step = accumulateScroll(this._scrollAcc, dx, dy);
+          // a finished touchpad swipe drops its leftover so the next one starts clean
+          this._scrollAcc = event.get_scroll_finish_flags() ? [0, 0] : step.acc;
+          delta = step.delta;
+        }
+        if (!delta) return Clutter.EVENT_PROPAGATE;
+        const [dx, dy] = delta;
         const shift = (event.get_state() & Clutter.ModifierType.SHIFT_MASK) !== 0;
         const slot = scrollSlot(dx, dy, shift);
         if (!slot) return Clutter.EVENT_PROPAGATE;
