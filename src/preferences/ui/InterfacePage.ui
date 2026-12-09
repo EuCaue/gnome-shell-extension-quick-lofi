@@ -71,6 +71,30 @@
             </property>
           </object>
         </child>
+
+        <child>
+          <object class="AdwComboRow" id="scrollLeftActionRow">
+            <property name="title" translatable="yes">Scroll left action</property>
+            <property name="subtitle" translatable="yes">Horizontal wheel or Shift + scroll</property>
+            <property name="cursor">
+              <object class="GdkCursor">
+                <property name="name">pointer</property>
+              </object>
+            </property>
+          </object>
+        </child>
+
+        <child>
+          <object class="AdwComboRow" id="scrollRightActionRow">
+            <property name="title" translatable="yes">Scroll right action</property>
+            <property name="subtitle" translatable="yes">Horizontal wheel or Shift + scroll</property>
+            <property name="cursor">
+              <object class="GdkCursor">
+                <property name="name">pointer</property>
+              </object>
+            </property>
+          </object>
+        </child>
       </object>
     </child>
 
