@@ -536,14 +536,16 @@ export default class Player extends GObject.Object {
         return GLib.SOURCE_REMOVE;
       }
 
-      const position = this.getProperty<number>('playback-time')?.data ?? 0;
-      const duration = this.getProperty<number>('duration')?.data ?? 0;
-      const seekable = this.getProperty<boolean>('seekable')?.data ?? false;
+      const position = this.getProperty<number>('playback-time')?.data;
+      const duration = this.getProperty<number>('duration')?.data;
+      const seekable = this.getProperty<boolean>('seekable')?.data;
       const mediaTitle = this.getProperty<string>('media-title')?.data ?? null;
 
-      this.emit('position-changed', position);
-      this.emit('duration-changed', duration);
-      this.emit('seekable-changed', seekable);
+      // these are unavailable while a stream loads (live streams never have a duration):
+      // emitting a fallback would show a loading stream as live
+      if (position != null) this.emit('position-changed', position);
+      if (duration != null) this.emit('duration-changed', duration);
+      if (seekable != null) this.emit('seekable-changed', seekable);
 
       if (mediaTitle !== null && mediaTitle !== this._lastMediaTitle) {
         this._lastMediaTitle = mediaTitle;
