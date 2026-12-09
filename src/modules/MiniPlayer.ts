@@ -335,10 +335,8 @@ export default class MiniPlayer {
       this._duration = 0;
       this._seekable = null;
 
-      this.currentTime.set_text('00:00');
-      this.endTime.set_text('00:00');
-      this.timeTrackingSlider.value = 0;
-      this.timeTrackingSlider.set_reactive(false);
+      this.currentTime.set_text('--:--');
+      this._renderTimeState();
       this._updateTitleVisibility();
     });
 
@@ -428,6 +426,9 @@ export default class MiniPlayer {
     writeLog({ message: '[MiniPlayer] Disposing mini player', type: 'INFO' });
 
     this._disconnectPlayerSignals();
+    // the instance outlives dispose(): the next radio must not start from this one's duration
+    this._duration = 0;
+    this._seekable = null;
     for (const signalId of this._settingsSignalIds) {
       this._settings.disconnect(signalId);
     }
