@@ -13,6 +13,7 @@ RUN if ! dnf -q makecache --refresh >/dev/null 2>&1; then \
 RUN dnf install -y --nodocs --setopt=install_weak_deps=False \
       gnome-shell mutter gjs dbus-daemon dconf mesa-dri-drivers \
       gnome-extensions-app mpv procps-ng xorg-x11-server-Xwayland \
+      at-spi2-core at-spi2-atk python3-pyatspi python3-pytest python3-gobject \
       $( [ "$FEDORA" -ge 43 ] && echo /usr/libexec/mutter-devkit ) \
  && dnf clean all
 

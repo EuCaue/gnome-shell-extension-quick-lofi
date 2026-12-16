@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildIndicatorStatus, buildPopupStyles, formatTime } from '../src/modules/IndicatorView.ts';
+import { buildIndicatorStatus, buildPopupStyles, formatTime, timeState } from '../src/modules/IndicatorView.ts';
 
 const SHELL_STYLE = 'max-height: 900px;';
 
@@ -76,13 +76,31 @@ test('status shows name, state and start:end', () => {
     buildIndicatorStatus({ radioName: 'Lofi', paused: false, position: 65, duration: 200 }),
     'Lofi - Playing - 01:05 / 03:20',
   );
-  assert.equal(buildIndicatorStatus({ radioName: 'Lofi', paused: true, position: 65, duration: 200 }), 'Lofi - Paused - 01:05 / 03:20');
+  assert.equal(
+    buildIndicatorStatus({ radioName: 'Lofi', paused: true, position: 65, duration: 200 }),
+    'Lofi - Paused - 01:05 / 03:20',
+  );
 });
 
 test('live stream shows only the elapsed time', () => {
-  assert.equal(buildIndicatorStatus({ radioName: 'Lofi', paused: false, position: 65, duration: 0 }), 'Lofi - Playing - 01:05');
+  assert.equal(
+    buildIndicatorStatus({ radioName: 'Lofi', paused: false, position: 65, duration: 0 }),
+    'Lofi - Playing - 01:05',
+  );
 });
 
 test('nothing playing', () => {
   assert.equal(buildIndicatorStatus({ radioName: null, paused: false, position: 0, duration: 0 }), 'Stopped');
+});
+
+test('a stream is loading until mpv reports whether it can seek', () => {
+  assert.equal(timeState(0, null), 'loading');
+  assert.equal(timeState(120, null), 'loading');
+});
+
+test('a stream without seek or duration is live', () => {
+  assert.equal(timeState(0, false), 'live');
+  assert.equal(timeState(120, false), 'live');
+  assert.equal(timeState(0, true), 'live');
+  assert.equal(timeState(120, true), 'seekable');
 });

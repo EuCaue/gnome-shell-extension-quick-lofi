@@ -8,11 +8,11 @@ import * as Main from '@girs/gnome-shell/ui/main';
 import * as PanelMenu from '@girs/gnome-shell/ui/panelMenu';
 import * as PopupMenu from '@girs/gnome-shell/ui/popupMenu';
 import * as Slider from '@girs/gnome-shell/ui/slider';
-import { ICONS, SCROLL_ACTIONS, SCROLL_THROTTLE_MS, SETTINGS_KEYS } from '@/shared/constants';
+import { ICONS, SCROLL_THROTTLE_MS, SETTINGS_KEYS } from '@/shared/constants';
 import { debug, writeLog } from '@/shared/log';
 import { findRadioById, parseRadios, radioItemStep } from '@/shared/radios';
+import { accumulateScroll, type ScrollDelta, scrollSlot, shouldHandleScroll } from '@/shared/scroll';
 import { clickAction } from '@/shared/settings';
-import { shouldConsumeScroll, shouldHandleScroll } from '@/shared/volume';
 import type { QuickLofiExtension, Radio } from '@/types';
 import { boxOrientation } from './BoxOrientation';
 import { ClickActions } from './ClickActions';
@@ -22,6 +22,13 @@ import { MprisController } from './Mpris';
 import Player from './Player';
 import { setScrollChild } from './ScrollView';
 import { createTooltip } from './Tooltip';
+
+const DISCRETE_SCROLL_DELTAS = new Map<Clutter.ScrollDirection, [number, number]>([
+  [Clutter.ScrollDirection.UP, [0, -1]],
+  [Clutter.ScrollDirection.DOWN, [0, 1]],
+  [Clutter.ScrollDirection.LEFT, [-1, 0]],
+  [Clutter.ScrollDirection.RIGHT, [1, 0]],
+]);
 
 export default class Indicator extends PanelMenu.Button {
   static {
@@ -43,6 +50,7 @@ export default class Indicator extends PanelMenu.Button {
   private _statusLabel: St.Label;
   private _playback = { paused: false, position: 0, duration: 0 };
   private _lastScrollMs = 0;
+  private _scrollAcc: ScrollDelta = [0, 0];
 
   constructor(ext: QuickLofiExtension) {
     super(0.0, 'Quick Lofi');
@@ -323,29 +331,33 @@ export default class Indicator extends PanelMenu.Button {
       emitter: this,
       signalID: this.connect('scroll-event', (_actor, event: Clutter.Event) => {
         const direction = event.get_scroll_direction();
-        let index: 0 | 1 | null = null;
-        if (direction === Clutter.ScrollDirection.UP) index = 0;
-        else if (direction === Clutter.ScrollDirection.DOWN) index = 1;
-        else if (direction === Clutter.ScrollDirection.SMOOTH) {
-          const delta = event.get_scroll_delta()[1];
-          if (delta < 0) index = 0;
-          else if (delta > 0) index = 1;
+        let delta = DISCRETE_SCROLL_DELTAS.get(direction);
+        if (direction === Clutter.ScrollDirection.SMOOTH) {
+          const [dx, dy] = event.get_scroll_delta();
+          const step = accumulateScroll(this._scrollAcc, dx, dy);
+          // a finished touchpad swipe drops its leftover so the next one starts clean
+          this._scrollAcc = event.get_scroll_finish_flags() ? [0, 0] : step.acc;
+          delta = step.delta;
         }
-        if (index === null) return Clutter.EVENT_PROPAGATE;
+        if (!delta) return Clutter.EVENT_PROPAGATE;
+        const [dx, dy] = delta;
+        const shift = (event.get_state() & Clutter.ModifierType.SHIFT_MASK) !== 0;
+        const slot = scrollSlot(dx, dy, shift);
+        if (!slot) return Clutter.EVENT_PROPAGATE;
 
-        const action = clickAction(this._extension._settings, SETTINGS_KEYS.INDICATOR_SCROLL_ACTIONS, index + 1);
-        if (!action || !SCROLL_ACTIONS.includes(action)) return Clutter.EVENT_PROPAGATE;
+        const horizontal = slot === 'left' || slot === 'right';
+        const key = horizontal
+          ? SETTINGS_KEYS.INDICATOR_HORIZONTAL_SCROLL_ACTIONS
+          : SETTINGS_KEYS.INDICATOR_SCROLL_ACTIONS;
+        const action = clickAction(this._extension._settings, key, slot === 'up' || slot === 'left' ? 1 : 2);
+        if (!action || action === 'none') return Clutter.EVENT_PROPAGATE;
 
         const nowMs = GLib.get_monotonic_time() / 1000;
-        const throttleOk = shouldHandleScroll(nowMs, this._lastScrollMs, SCROLL_THROTTLE_MS);
-        if (!throttleOk) return Clutter.EVENT_PROPAGATE;
+        if (!shouldHandleScroll(nowMs, this._lastScrollMs, SCROLL_THROTTLE_MS)) return Clutter.EVENT_PROPAGATE;
         this._lastScrollMs = nowMs;
 
-        writeLog({ message: `[Indicator] Scroll ${index === 0 ? 'up' : 'down'}, action: ${action}`, type: 'INFO' });
-        const ran = this._clickActions.run(action);
-        return shouldConsumeScroll(action, SCROLL_ACTIONS, throttleOk, ran)
-          ? Clutter.EVENT_STOP
-          : Clutter.EVENT_PROPAGATE;
+        writeLog({ message: `[Indicator] Scroll ${slot}, action: ${action}`, type: 'INFO' });
+        return this._clickActions.run(action) ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
       }),
     });
   }

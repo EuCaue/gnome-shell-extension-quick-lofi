@@ -13,7 +13,7 @@ import { clickAction, getExtSettings } from '@/shared/settings';
 import type { Radio } from '@/types';
 import { boxOrientation } from './BoxOrientation';
 import type { ClickActions } from './ClickActions';
-import { formatTime } from './IndicatorView';
+import { formatTime, timeState } from './IndicatorView';
 import Player from './Player';
 import { createTooltip } from './Tooltip';
 
@@ -34,7 +34,7 @@ export default class MiniPlayer {
   private _clickActions: ClickActions | null = null;
 
   private _duration = 0;
-  private _isSeekable = false;
+  private _seekable: boolean | null = null;
 
   private _positionSignalId: number | null = null;
   private _durationSignalId: number | null = null;
@@ -166,7 +166,7 @@ export default class MiniPlayer {
     });
 
     this.timeTrackingSlider.connect('key-press-event', (_actor, event) => {
-      if (!this._isSeekable || this._duration <= 0) {
+      if (!this._canSeek()) {
         return Clutter.EVENT_PROPAGATE;
       }
 
@@ -191,8 +191,8 @@ export default class MiniPlayer {
       return Clutter.EVENT_PROPAGATE;
     });
 
-    this.currentTime = new St.Label({ text: '00:00', style: TRACKING_TIME_STYLE });
-    this.endTime = new St.Label({ text: '00:00', style: TRACKING_TIME_STYLE });
+    this.currentTime = new St.Label({ text: '--:--', style: TRACKING_TIME_STYLE });
+    this.endTime = new St.Label({ text: '--:--', style: TRACKING_TIME_STYLE });
 
     timeTrackingBox.add_child(this.currentTime);
     timeTrackingBox.add_child(this.timeTrackingSlider);
@@ -268,13 +268,28 @@ export default class MiniPlayer {
     this._connectPlayerSignals();
 
     this.timeTrackingSlider.connect('drag-end', () => {
-      if (!this._isSeekable || this._duration <= 0) return;
+      if (!this._canSeek()) return;
 
       const position = this.timeTrackingSlider.value * this._duration;
       this.mpvPlayer.seekTo(position);
     });
 
     popup.addMenuItem(this._miniPlayerItem, popup.numMenuItems - 1);
+  }
+
+  private _canSeek(): boolean {
+    return timeState(this._duration, this._seekable) === 'seekable';
+  }
+
+  private _renderTimeState(): void {
+    const state = timeState(this._duration, this._seekable);
+    this.timeTrackingSlider.set_reactive(state === 'seekable');
+    if (state === 'seekable') {
+      this.endTime.set_text(formatTime(this._duration));
+      return;
+    }
+    this.endTime.set_text(state === 'live' ? 'LIVE' : '--:--');
+    this.timeTrackingSlider.value = state === 'live' ? 1 : 0;
   }
 
   // Runs the action stored for `button` in a mini player button's settings key.
@@ -289,7 +304,7 @@ export default class MiniPlayer {
 
       this.currentTime.set_text(formatTime(position));
 
-      if (this._duration > 0 && this._isSeekable) {
+      if (this._canSeek()) {
         this.timeTrackingSlider.value = position / this._duration;
       }
     });
@@ -298,36 +313,14 @@ export default class MiniPlayer {
       if (!this._miniPlayerItem) return;
 
       this._duration = duration;
-
-      if (!duration || duration <= 0) {
-        this.endTime.set_text('00:00');
-        return;
-      }
-
-      if (!this._isSeekable) {
-        this.endTime.set_text('LIVE');
-        this.timeTrackingSlider.value = 1;
-        this.timeTrackingSlider.set_reactive(false);
-        return;
-      }
-
-      this.endTime.set_text(formatTime(duration));
-      this.timeTrackingSlider.set_reactive(true);
+      this._renderTimeState();
     });
 
     this._seekableSignalId = this.mpvPlayer.connect('seekable-changed', (_player, seekable: boolean) => {
       if (!this._miniPlayerItem) return;
 
-      this._isSeekable = seekable;
-
-      if (!seekable) {
-        this.endTime.set_text('LIVE');
-        this.timeTrackingSlider.value = 1;
-        this.timeTrackingSlider.set_reactive(false);
-        return;
-      }
-
-      this.timeTrackingSlider.set_reactive(true);
+      this._seekable = seekable;
+      this._renderTimeState();
     });
 
     this._playStateSignalId = this.mpvPlayer.connect('play-state-changed', (_player, isPaused: boolean) => {
@@ -340,12 +333,10 @@ export default class MiniPlayer {
       if (!this._miniPlayerItem) return;
 
       this._duration = 0;
-      this._isSeekable = false;
+      this._seekable = null;
 
-      this.currentTime.set_text('00:00');
-      this.endTime.set_text('00:00');
-      this.timeTrackingSlider.value = 0;
-      this.timeTrackingSlider.set_reactive(false);
+      this.currentTime.set_text('--:--');
+      this._renderTimeState();
       this._updateTitleVisibility();
     });
 
@@ -356,6 +347,10 @@ export default class MiniPlayer {
         if (!this._miniPlayerItem) return;
 
         this.currentRadio.set_text(radioName);
+        this._duration = 0;
+        this._seekable = null;
+        this.currentTime.set_text('--:--');
+        this._renderTimeState();
         this._updateTitleVisibility();
       },
     );
@@ -431,6 +426,9 @@ export default class MiniPlayer {
     writeLog({ message: '[MiniPlayer] Disposing mini player', type: 'INFO' });
 
     this._disconnectPlayerSignals();
+    // the instance outlives dispose(): the next radio must not start from this one's duration
+    this._duration = 0;
+    this._seekable = null;
     for (const signalId of this._settingsSignalIds) {
       this._settings.disconnect(signalId);
     }

@@ -64,3 +64,11 @@ export function buildIndicatorStatus({ radioName, paused, position, duration }: 
   const time = duration > 0 ? `${formatTime(position)} / ${formatTime(duration)}` : formatTime(position);
   return `${radioName} - ${paused ? 'Paused' : 'Playing'} - ${time}`;
 }
+
+export type TimeState = 'loading' | 'live' | 'seekable';
+
+// mpv only reports `seekable` once the stream has loaded: `null` until then, so a loading stream is not taken for live.
+export function timeState(duration: number, seekable: boolean | null): TimeState {
+  if (seekable === null) return 'loading';
+  return seekable && duration > 0 ? 'seekable' : 'live';
+}

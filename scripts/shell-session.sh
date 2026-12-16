@@ -15,7 +15,18 @@ session_env() {
     "XDG_CACHE_HOME=$WORK/cache" \
     "XDG_DATA_HOME=$WORK/data" \
     "DBUS_SESSION_BUS_ADDRESS=unix:path=$QL_RUNTIME/bus" \
-    "NO_AT_BRIDGE=1" "GTK_A11Y=none"
+    "GTK_A11Y=atspi" "LANGUAGE=C" "LC_ALL=C"
+}
+
+# Prints the accessibility bus address from the session bus, without D-Bus punctuation.
+session_a11y_address() {
+  local out
+  out=$(session_exec gdbus call --session --dest org.a11y.Bus \
+    --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress) || {
+      echo "a11y bus unavailable (org.a11y.Bus.GetAddress failed)" >&2
+      return 1
+    }
+  sed -E "s/^\('([^,]*).*/\1/" <<<"$out"
 }
 
 # Runs a command in the container as the host user, with the session env.
@@ -77,6 +88,9 @@ session_prepare() {
   session_exec sh -c "dbus-daemon --session --nofork --nopidfile --address=unix:path=$QL_RUNTIME/bus >$WORK/bus.log 2>&1 &"
   wait_for 20 session_exec gdbus call --session --timeout 5 --dest org.freedesktop.DBus --object-path / \
     --method org.freedesktop.DBus.Peer.Ping || { echo "session bus did not start" >&2; return 1; }
+
+  # Clutter/St exports its ATK tree only when a11y is on before the Shell starts.
+  session_exec gsettings set org.gnome.desktop.interface toolkit-accessibility true || return 1
 
   # Installed before the Shell starts: a running Wayland Shell doesn't pick up new extensions.
   # /srv, not /tmp: under docker systemd mounts a fresh tmpfs over /tmp and hides the zip.
